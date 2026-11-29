@@ -173,12 +173,32 @@ func (cs Constraints) String() string {
 }
 
 func andCheck(v Version, constraints []constraint, conf conf) bool {
+	if conf.includePreRelease || !v.IsPreRelease() {
+		for _, c := range constraints {
+			if !c.check(v, conf) {
+				return false
+			}
+		}
+		return true
+	}
+
+	// Like node-semver, a pre-release version satisfies a comparator set when
+	// it satisfies every comparator and at least one comparator has a
+	// pre-release on the same [major, minor, patch] tuple, e.g.
+	// "1.0.0-beta.1" satisfies ">=1.0.0-0 <2.0.0-0" but "1.1.0-beta.1" doesn't.
+	// https://github.com/npm/node-semver/blob/v7.7.1/README.md#prerelease-tags
+	preConf := conf
+	preConf.includePreRelease = true
+	allowed := false
 	for _, c := range constraints {
-		if !c.check(v, conf) {
+		if !c.check(v, preConf) {
 			return false
 		}
+		if c.version.IsPreRelease() && !isAny(c.version) && sameRelease(v, c.version) {
+			allowed = true
+		}
 	}
-	return true
+	return allowed
 }
 
 // compare compares a version against a constraint version and returns -1, 0 or 1
@@ -205,8 +225,9 @@ func isAny(v Version) bool {
 }
 
 // sameRelease reports whether two versions share the same release, ignoring both
-// the pre-release and the build metadata. It guards the pre-release branch of the
-// range operators, where only "the same X.Y.Z" is asked: Release() keeps the build
+// the pre-release and the build metadata. andCheck uses it to decide whether a
+// pre-release can satisfy a comparator set, where only "the same X.Y.Z" is
+// asked: Release() keeps the build
 // metadata, so a metadata-aware equality here would make ">1.2.3-alpha+build.1"
 // reject "1.2.3-alpha+build.2".
 func sameRelease(v, c Version) bool {
@@ -284,30 +305,18 @@ func constraintEqual(v, c Version, conf conf) bool {
 }
 
 func constraintGreaterThan(v, c Version, conf conf) bool {
-	if !conf.includePreRelease && (c.IsPreRelease() && v.IsPreRelease()) {
-		return sameRelease(v, c) && greaterThan(v, c, conf)
-	}
 	return greaterThan(v, c, conf)
 }
 
 func constraintLessThan(v, c Version, conf conf) bool {
-	if !conf.includePreRelease && (c.IsPreRelease() && v.IsPreRelease()) {
-		return sameRelease(v, c) && lessThan(v, c, conf)
-	}
 	return lessThan(v, c, conf)
 }
 
 func constraintGreaterThanEqual(v, c Version, conf conf) bool {
-	if !conf.includePreRelease && (c.IsPreRelease() && v.IsPreRelease()) {
-		return sameRelease(v, c) && greaterThanOrEqual(v, c, conf)
-	}
 	return greaterThanOrEqual(v, c, conf)
 }
 
 func constraintLessThanEqual(v, c Version, conf conf) bool {
-	if !conf.includePreRelease && (c.IsPreRelease() && v.IsPreRelease()) {
-		return sameRelease(v, c) && lessThanOrEqual(v, c, conf)
-	}
 	return lessThanOrEqual(v, c, conf)
 }
 
@@ -318,9 +327,6 @@ func constraintTilde(v, c Version, conf conf) bool {
 	// ~1.2, ~1.2.x, ~>1.2, ~>1.2.x --> >=1.2.0, <1.3.0
 	// ~1.2.3, ~>1.2.3 --> >=1.2.3, <1.3.0
 	// ~1.2.0, ~>1.2.0 --> >=1.2.0, <1.3.0
-	if !conf.includePreRelease && (c.IsPreRelease() && v.IsPreRelease()) {
-		return greaterThanOrEqual(v, c, conf) && v.LessThan(c.Release())
-	}
 	return greaterThanOrEqual(v, c, conf) && lessThan(v, c.TildeBump(), conf)
 }
 
@@ -334,17 +340,12 @@ func constraintCaret(v, c Version, conf conf) bool {
 	// ^0.0.3  -->  >=0.0.3 <0.0.4
 	// ^0.0    -->  >=0.0.0 <0.1.0
 	// ^0      -->  >=0.0.0 <1.0.0
-	if !conf.includePreRelease && (c.IsPreRelease() && v.IsPreRelease()) {
-		return greaterThanOrEqual(v, c, conf) && v.LessThan(c.Release())
-	}
 	return greaterThanOrEqual(v, c, conf) && lessThan(v, c.CaretBump(), conf)
 }
 
 func preCheck(f operatorFunc) operatorFunc {
 	return func(v, c Version, conf conf) bool {
-		if !conf.includePreRelease && (v.IsPreRelease() && !c.IsPreRelease()) {
-			return false
-		} else if c.IsPreRelease() && c.IsAny() {
+		if c.IsPreRelease() && c.IsAny() {
 			return false
 		}
 		return f(v, c, conf)
