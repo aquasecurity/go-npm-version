@@ -321,7 +321,7 @@ func constraintTilde(v, c Version, conf conf) bool {
 	if !conf.includePreRelease && (c.IsPreRelease() && v.IsPreRelease()) {
 		return greaterThanOrEqual(v, c, conf) && v.LessThan(c.Release())
 	}
-	return greaterThanOrEqual(v, c, conf) && lessThan(v, c.TildeBump(), conf)
+	return greaterThanOrEqual(v, c, conf) && belowBump(v, c.TildeBump(), conf)
 }
 
 func constraintCaret(v, c Version, conf conf) bool {
@@ -337,7 +337,18 @@ func constraintCaret(v, c Version, conf conf) bool {
 	if !conf.includePreRelease && (c.IsPreRelease() && v.IsPreRelease()) {
 		return greaterThanOrEqual(v, c, conf) && v.LessThan(c.Release())
 	}
-	return greaterThanOrEqual(v, c, conf) && lessThan(v, c.CaretBump(), conf)
+	return greaterThanOrEqual(v, c, conf) && belowBump(v, c.CaretBump(), conf)
+}
+
+// belowBump reports whether v is below the upper bound of a tilde or caret range.
+// node-semver sets that bound to the bumped version's lowest pre-release
+// (^1.2.3 is >=1.2.3 <2.0.0-0), so a pre-release of the bumped version, such as
+// 2.0.0-beta.1, is outside the range even when pre-releases are included.
+func belowBump(v, bump Version, conf conf) bool {
+	if v.IsPreRelease() && !isAny(bump) && sameRelease(v, bump) {
+		return false
+	}
+	return lessThan(v, bump, conf)
 }
 
 func preCheck(f operatorFunc) operatorFunc {
