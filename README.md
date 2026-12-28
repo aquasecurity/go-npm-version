@@ -8,6 +8,7 @@ go-npm-version is a library for parsing npm versions and version constraints, an
 go-npm-version can sort a collection of versions properly, handles prerelease versions, etc.
 
 Versions used with go-npm-version must follow [Semantic Versioning](https://semver.org/).
+As in [node-semver](https://github.com/npm/node-semver#versions) strict mode, one leading `v` is allowed and ignored (`v1.2.3` is parsed as `1.2.3`).
 Constraints used with go-npm-version must follow [npm rules](https://nodejs.dev/learn/semantic-versioning-using-npm).
 
 For more details, see [here](https://docs.npmjs.com/cli/v6/using-npm/semver)
